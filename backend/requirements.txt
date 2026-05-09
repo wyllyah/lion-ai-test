@@ -1,0 +1,16 @@
+# Lion AI - Backend dependencies
+
+fastapi
+uvicorn
+python-dotenv
+pydantic
+pydantic-settings
+ollama
+langchain
+langchain-community
+langchain-text-splitters
+chromadb
+pypdf
+sentence-transformers
+supabase==2.18.1
+requests
