@@ -1,8 +1,8 @@
 # Lion AI - Backend
 
-Backend local da Lion AI usando Python, FastAPI, Ollama, RAG com PDF vetorizado, orquestrador comercial, Supabase, Trello e calendario simulado.
+Backend local da Lion AI usando Python, FastAPI, Ollama, RAG com PDF vetorizado, orquestrador comercial, Supabase, Trello e Google Calendar com fallback simulado.
 
-O endpoint `/chat` consulta o playbook comercial da Lion, aplica regras comerciais, salva eventos no Supabase quando configurado, cria cards no Trello quando configurado e sugere horarios simulados para leads quentes. Se Supabase ou Trello nao estiverem configurados, a API continua funcionando em modo simulado.
+O endpoint `/chat` consulta o playbook comercial da Lion, aplica regras comerciais, salva eventos no Supabase quando configurado, cria cards no Trello quando configurado e cria eventos no Google Calendar quando habilitado. Se Supabase, Trello ou Google Calendar nao estiverem configurados, a API continua funcionando em modo simulado.
 
 ## Requisitos
 
@@ -181,9 +181,71 @@ Próxima ação:
 Mensagem recebida:
 ```
 
+## Configuracao do Google Calendar
+
+Para criar reunioes reais:
+
+1. Crie um projeto no Google Cloud.
+2. Ative a Google Calendar API.
+3. Configure a tela de consentimento OAuth.
+4. Crie uma credencial OAuth do tipo App para computador.
+5. Baixe o arquivo JSON.
+6. Renomeie para `google_calendar_credentials.json`.
+7. Coloque o arquivo em `backend/credentials/google_calendar_credentials.json`.
+8. Configure o `.env`:
+
+```env
+GOOGLE_CALENDAR_ENABLED=true
+GOOGLE_CALENDAR_ID=primary
+GOOGLE_CLIENT_SECRET_FILE=credentials/google_calendar_credentials.json
+GOOGLE_TOKEN_FILE=credentials/google_calendar_token.json
+DEFAULT_MEETING_DURATION_MINUTES=30
+```
+
+9. Rode o backend localmente.
+10. No primeiro agendamento, o navegador abrira para autenticacao.
+11. O token sera salvo localmente em `backend/credentials/`.
+12. Nunca suba credentials ou token para o GitHub.
+
+Nunca coloque credenciais reais no README ou em arquivos versionados. A pasta `backend/credentials/`, arquivos `*.credentials.json`, arquivos `*token*.json`, `google_calendar_credentials.json` e `google_calendar_token.json` devem permanecer ignorados pelo Git.
+
+Quando um lead quente pedir ou aceitar uma reuniao, o backend tenta criar um evento real. Se a integracao nao estiver habilitada, as credenciais estiverem ausentes ou a API do Google falhar, o backend retorna `integrations.calendar=simulated`, sugere horarios simulados e mantem o endpoint funcionando.
+
+Retorno real esperado:
+
+```json
+{
+  "integrations": {
+    "calendar": "event_created",
+    "event_link": "https://calendar.google.com/...",
+    "calendar_event": {
+      "success": true,
+      "mode": "google_calendar",
+      "event_id": "id-do-evento"
+    }
+  }
+}
+```
+
+Retorno em fallback:
+
+```json
+{
+  "integrations": {
+    "calendar": "simulated",
+    "suggested_slots": [],
+    "calendar_event": {
+      "success": false,
+      "mode": "simulated",
+      "reason": "Google Calendar nao configurado"
+    }
+  }
+}
+```
+
 ## Calendario Simulado
 
-Nao ha Google Calendar real nesta etapa. Para leads quentes, o backend gera 3 horarios simulados e retorna `integrations.calendar` como `slots_suggested`.
+Para leads quentes sem pedido explicito de reuniao, o backend gera 3 horarios simulados e retorna `integrations.calendar` como `slots_suggested`.
 
 ## Rodando a API
 
@@ -235,6 +297,27 @@ Se aparecer a mensagem de falha de conexao, confirme se o backend esta rodando e
 ```
 
 Esperado: `lead_score=lead_quente`, `recommended_service=Lion Agent`, `next_action=create_hot_lead_and_suggest_meeting`.
+
+### Google Calendar
+
+```json
+{
+  "message": "Gostei da proposta. Quero agendar uma demonstracao com a equipe para entender melhor o Lion Agent.",
+  "session_id": "teste-google-calendar-real",
+  "lead_name": "Mariana Costa",
+  "company_name": "DataFlow Consultoria",
+  "lead_email": "lead@example.com",
+  "annual_revenue": 850000,
+  "role": "CEO",
+  "need": "Criar agentes autonomos integrados ao CRM e reduzir processos manuais",
+  "implementation_timing_days": 45,
+  "wants_meeting": true,
+  "requested_meeting_datetime": null,
+  "human_assumed": false
+}
+```
+
+Esperado: `lead_score=lead_quente`, card Trello mantido e Supabase salvo. Com Google configurado, `integrations.calendar=event_created` e `next_action=calendar_event_created`; sem configuracao, `integrations.calendar=simulated` e `next_action=calendar_simulated_slots_suggested`.
 
 ### Lead desqualificado
 

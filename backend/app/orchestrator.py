@@ -1,6 +1,11 @@
 """Decision orchestrator for Lion AI commercial conversations."""
 
-from app.calendar_service import get_next_available_slots, suggest_meeting_message
+import re
+import unicodedata
+from datetime import datetime
+
+from app.config import settings
+from app.calendar_service import create_calendar_event, get_next_available_slots, suggest_meeting_message
 from app.guardrails import (
     check_discount_policy,
     check_out_of_scope,
@@ -19,6 +24,11 @@ HUMAN_ASSUMED_RESPONSE = (
     "O atendimento foi assumido por um especialista humano. "
     "A Lion AI permanecera pausada nesta conversa."
 )
+
+
+def _normalize_text(text: str | None) -> str:
+    normalized = unicodedata.normalize("NFKD", text or "")
+    return "".join(char for char in normalized if not unicodedata.combining(char)).lower()
 
 
 def _text_from_request(request: ChatRequest, memory: dict) -> str:
@@ -50,7 +60,22 @@ def _has_clear_need(text: str) -> bool:
 
 
 def _recommend_service(text: str) -> str | None:
-    agent_terms = ["atendimento", "chamados", "sobrecarregada", "sobrecarregado", "whatsapp", "alto volume", "api"]
+    agent_terms = [
+        "atendimento",
+        "chamados",
+        "sobrecarregada",
+        "sobrecarregado",
+        "whatsapp",
+        "alto volume",
+        "api",
+        "agente",
+        "agentes",
+        "autonomo",
+        "autonomos",
+        "autônomo",
+        "autônomos",
+        "crm",
+    ]
     core_terms = ["dados", "desorganizados", "infraestrutura", "base", "bases", "preparacao", "preparação"]
     maintenance_terms = [
         "suporte",
@@ -71,6 +96,149 @@ def _recommend_service(text: str) -> str | None:
     if any(term in text for term in agent_terms):
         return "Lion Agent"
     return None
+
+
+def _wants_meeting(request: ChatRequest) -> bool:
+    if request.wants_meeting:
+        return True
+    meeting_terms = [
+        "agendar",
+        "quero agendar",
+        "gostaria de agendar",
+        "podemos marcar",
+        "quero marcar",
+        "marcar uma reuniao",
+        "marcar uma reunião",
+        "pode ser terca",
+        "pode ser terça",
+        "pode ser segunda",
+        "aceito a reuniao",
+        "aceito a reunião",
+        "vamos marcar",
+        "quero uma demonstracao",
+        "quero uma demonstração",
+        "pode agendar",
+        "agendar reuniao",
+        "agendar reunião",
+        "agendar demonstracao",
+        "agendar demonstração",
+        "agendar uma demonstracao",
+        "agendar uma demonstração",
+        "marcar reuniao",
+        "marcar reunião",
+        "reuniao para fecharmos",
+        "reunião para fecharmos",
+        "fechar negocio",
+        "fechar negócio",
+        "marcar call",
+        "marcar conversa",
+        "criar reuniao",
+        "criar reunião",
+        "confirmar reuniao",
+        "confirmar reunião",
+        "google calendar",
+        "calendario",
+        "calendário",
+        "demonstracao",
+        "demonstração",
+        "reuniao com a equipe",
+        "reunião com a equipe",
+    ]
+    confirmation_terms = [
+        "opcao 1",
+        "opção 1",
+        "opcao 2",
+        "opção 2",
+        "opcao 3",
+        "opção 3",
+        "prefiro a opcao",
+        "prefiro a opção",
+        "escolho a opcao",
+        "escolho a opção",
+        "pode ser a opcao",
+        "pode ser a opção",
+        "esse horario",
+        "esse horário",
+        "nesse horario",
+        "nesse horário",
+        "pode ser nesse horario",
+        "pode ser nesse horário",
+        "pode ser terca",
+        "pode ser terça",
+        "pode ser segunda",
+    ]
+    text = _normalize_text(request.message)
+    return (
+        any(_normalize_text(term) in text for term in meeting_terms)
+        or any(_normalize_text(term) in text for term in confirmation_terms)
+        or bool(re.search(r"\b(09:30|10:00|14:00)\b", text))
+    )
+
+
+def _selected_slot_from_message(message: str, suggested_slots: list[dict] | None) -> dict | None:
+    slots = suggested_slots or []
+    if not slots:
+        return None
+
+    text = _normalize_text(message)
+    option_match = re.search(r"\bopcao\s*([123])\b", text)
+    if option_match:
+        index = int(option_match.group(1)) - 1
+        if 0 <= index < len(slots):
+            return slots[index]
+
+    time_match = re.search(r"\b(\d{1,2}:\d{2})\b", text)
+    if time_match:
+        selected_time = time_match.group(1).zfill(5)
+        for slot in slots:
+            if slot.get("time") == selected_time:
+                return slot
+
+    for slot in slots:
+        weekday = _normalize_text(str(slot.get("weekday") or ""))
+        if weekday and weekday.split("-")[0] in text:
+            return slot
+
+    return None
+
+
+def _requested_datetime_from_message(message: str) -> str | None:
+    text = _normalize_text(message)
+    date_time_match = re.search(
+        r"\b(\d{1,2})/(\d{1,2})(?:/(\d{4}))?.*?\b(\d{1,2}:\d{2})\b",
+        text,
+    )
+    if not date_time_match:
+        return None
+
+    day = int(date_time_match.group(1))
+    month = int(date_time_match.group(2))
+    year = int(date_time_match.group(3) or datetime.now().year)
+    time_value = date_time_match.group(4).zfill(5)
+    try:
+        parsed = datetime.fromisoformat(f"{year:04d}-{month:02d}-{day:02d}T{time_value}:00")
+        return parsed.isoformat()
+    except ValueError:
+        return None
+
+
+def _format_event_datetime(value: str | None) -> str | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+        weekdays = {
+            0: "Segunda-feira",
+            1: "Terça-feira",
+            2: "Quarta-feira",
+            3: "Quinta-feira",
+            4: "Sexta-feira",
+            5: "Sábado",
+            6: "Domingo",
+        }
+        return f"{weekdays[parsed.weekday()]}, {parsed.strftime('%d/%m/%Y')} às {parsed.strftime('%Hh%M')}"
+    except ValueError:
+        return None
 
 
 def _classify_lead(memory: dict, text: str) -> tuple[str, str, str]:
@@ -121,6 +289,7 @@ def _build_llm_context(
             f"- empresa: {memory.get('company_name') or 'nao informada'}\n"
             f"- faturamento anual: {memory.get('annual_revenue') or 'nao informado'}\n"
             f"- cargo: {memory.get('role') or 'nao informado'}\n"
+            f"- email: {memory.get('lead_email') or 'nao informado'}\n"
             f"- necessidade: {memory.get('need') or 'nao informada'}\n"
             f"- prazo desejado em dias: {memory.get('implementation_timing_days') or 'nao informado'}"
         ),
@@ -207,11 +376,51 @@ def _trello_status(result: dict | None) -> str:
     return "simulated"
 
 
-def _log_decision(intent: str, lead_score: str | None, recommended_service: str | None, human_fallback: bool, next_action: str | None) -> None:
+def _calendar_response(
+    calendar_result: dict,
+    recommended_service: str | None,
+    need: str | None,
+    duration_minutes: int,
+) -> str:
+    service = recommended_service or "a solucao mais adequada da Lion AI"
+    objective = need or "aprofundar o diagnostico e alinhar proximos passos"
+    if calendar_result.get("success"):
+        formatted_start = _format_event_datetime(calendar_result.get("event_start"))
+        when_text = f" para {formatted_start}" if formatted_start else ""
+        return (
+            f"Perfeito, a reuniao foi registrada no Google Calendar{when_text}. "
+            f"A duracao sera de {duration_minutes} minutos e o objetivo da conversa sera: {objective}. "
+            f"Pelo contexto informado, o servico recomendado para essa conversa e {service}."
+        )
+
+    slots = calendar_result.get("suggested_slots") or []
+    return (
+        f"Perfeito, sugeri horarios disponiveis para a reuniao de {duration_minutes} minutos. "
+        "A integracao real com Google Calendar esta em modo fallback/simulado neste ambiente. "
+        f"{suggest_meeting_message(slots)} "
+        f"O objetivo sera avaliar {objective} e validar o servico recomendado: {service}."
+    )
+
+
+def _log_decision(
+    intent: str,
+    lead_score: str | None,
+    recommended_service: str | None,
+    human_fallback: bool,
+    next_action: str | None,
+    wants_meeting: bool | None = None,
+    meeting_intent_detected: bool | None = None,
+    selected_slot: dict | None = None,
+) -> None:
     print(f"[ORCHESTRATOR] intent: {intent}")
     print(f"[ORCHESTRATOR] lead_score: {lead_score}")
     print(f"[ORCHESTRATOR] recommended_service: {recommended_service}")
     print(f"[ORCHESTRATOR] human_fallback: {human_fallback}")
+    if wants_meeting is not None:
+        print(f"[ORCHESTRATOR] wants_meeting: {str(wants_meeting).lower()}")
+    if meeting_intent_detected is not None:
+        print(f"[ORCHESTRATOR] meeting_intent_detected: {str(meeting_intent_detected).lower()}")
+    print(f"[ORCHESTRATOR] selected_slot: {selected_slot}")
     print(f"[ORCHESTRATOR] next_action: {next_action}")
 
 
@@ -226,6 +435,9 @@ def _final_response(
     integrations: dict | None = None,
     supabase_results: list[dict] | None = None,
     fallback_reason: str | None = None,
+    wants_meeting: bool | None = None,
+    meeting_intent_detected: bool | None = None,
+    selected_slot: dict | None = None,
 ) -> ChatResponse:
     add_message(session_id, "assistant", response)
     supabase_results = supabase_results or []
@@ -250,6 +462,9 @@ def _final_response(
                     "recommended_service": recommended_service,
                     "human_fallback": human_fallback,
                     "next_action": next_action,
+                    "wants_meeting": wants_meeting,
+                    "meeting_intent_detected": meeting_intent_detected,
+                    "selected_slot": selected_slot,
                 },
             }
         )
@@ -271,7 +486,16 @@ def _final_response(
     integrations.setdefault("trello", "not_required")
     integrations.setdefault("calendar", "not_required")
 
-    _log_decision(intent, lead_score, recommended_service, human_fallback, next_action)
+    _log_decision(
+        intent,
+        lead_score,
+        recommended_service,
+        human_fallback,
+        next_action,
+        wants_meeting=wants_meeting,
+        meeting_intent_detected=meeting_intent_detected,
+        selected_slot=selected_slot,
+    )
     return ChatResponse(
         response=response,
         intent=intent,
@@ -287,6 +511,8 @@ def _final_response(
 def process_chat(request: ChatRequest) -> ChatResponse:
     """Process a chat message through memory, RAG, guardrails and integrations."""
 
+    meeting_intent_detected = _wants_meeting(request)
+
     memory = update_session(
         request.session_id,
         lead_name=request.lead_name,
@@ -295,7 +521,9 @@ def process_chat(request: ChatRequest) -> ChatResponse:
         role=request.role,
         need=request.need,
         implementation_timing_days=request.implementation_timing_days,
+        lead_email=request.lead_email,
     )
+    selected_slot = _selected_slot_from_message(request.message, memory.get("suggested_slots"))
     add_message(request.session_id, "user", request.message)
 
     supabase_results = [
@@ -322,9 +550,12 @@ def process_chat(request: ChatRequest) -> ChatResponse:
             session_id=request.session_id,
             integrations=integrations,
             supabase_results=supabase_results,
+            wants_meeting=request.wants_meeting,
+            meeting_intent_detected=meeting_intent_detected,
+            selected_slot=selected_slot,
         )
 
-    if check_out_of_scope(request.message):
+    if check_out_of_scope(request.message) and not meeting_intent_detected:
         supabase_results.append(
             _save_lead_snapshot(request.session_id, memory, memory.get("lead_score"), memory.get("recommended_service"), "out_of_scope")
         )
@@ -342,6 +573,9 @@ def process_chat(request: ChatRequest) -> ChatResponse:
             session_id=request.session_id,
             integrations=integrations,
             supabase_results=supabase_results,
+            wants_meeting=request.wants_meeting,
+            meeting_intent_detected=meeting_intent_detected,
+            selected_slot=selected_slot,
         )
 
     rag_excerpts = retrieve_context(request.message)
@@ -379,6 +613,9 @@ def process_chat(request: ChatRequest) -> ChatResponse:
             session_id=request.session_id,
             integrations=integrations,
             supabase_results=supabase_results,
+            wants_meeting=request.wants_meeting,
+            meeting_intent_detected=meeting_intent_detected,
+            selected_slot=selected_slot,
         )
 
     if discount_policy["human_fallback"]:
@@ -400,9 +637,14 @@ def process_chat(request: ChatRequest) -> ChatResponse:
             integrations=integrations,
             supabase_results=supabase_results,
             fallback_reason="discount_above_10_percent",
+            wants_meeting=request.wants_meeting,
+            meeting_intent_detected=meeting_intent_detected,
+            selected_slot=selected_slot,
         )
 
-    human_fallback = should_trigger_human_fallback(request.message, rag_context)
+    human_fallback = should_trigger_human_fallback(request.message, rag_context) and not (
+        lead_score == "lead_quente" and meeting_intent_detected
+    )
     if human_fallback:
         next_action = "human_fallback_required"
         supabase_results.append(_save_lead_snapshot(request.session_id, memory, lead_score, recommended_service, "fallback_humano"))
@@ -421,12 +663,17 @@ def process_chat(request: ChatRequest) -> ChatResponse:
             integrations=integrations,
             supabase_results=supabase_results,
             fallback_reason="rag_context_missing",
+            wants_meeting=request.wants_meeting,
+            meeting_intent_detected=meeting_intent_detected,
+            selected_slot=selected_slot,
         )
 
     meeting_slots = None
     if lead_score == "lead_quente":
         next_action = "create_hot_lead_and_suggest_meeting"
-        meeting_slots = get_next_available_slots(duration_minutes=30)
+        duration_minutes = settings.DEFAULT_MEETING_DURATION_MINUTES
+        meeting_slots = get_next_available_slots(duration_minutes=duration_minutes)
+        memory["suggested_slots"] = meeting_slots
         integrations["calendar"] = "slots_suggested"
         trello_result = create_trello_card(
             name=_trello_card_name(memory),
@@ -434,6 +681,45 @@ def process_chat(request: ChatRequest) -> ChatResponse:
             list_type="lead_quente",
         )
         integrations["trello"] = _trello_status(trello_result)
+
+        if meeting_intent_detected:
+            selected_datetime = (
+                request.requested_meeting_datetime
+                or (selected_slot or {}).get("datetime")
+                or _requested_datetime_from_message(request.message)
+            )
+            calendar_result = create_calendar_event(
+                lead_name=memory.get("lead_name") or "Lead sem nome",
+                company_name=memory.get("company_name") or "Empresa nao informada",
+                email=memory.get("lead_email"),
+                need=memory.get("need") or request.message,
+                start_datetime=selected_datetime,
+                duration_minutes=duration_minutes,
+            )
+            integrations["calendar_event"] = calendar_result
+            if selected_slot:
+                integrations["selected_slot"] = selected_slot
+            if calendar_result.get("mode") == "google_calendar" and calendar_result.get("success"):
+                integrations["calendar"] = "event_created"
+                if calendar_result.get("event_link"):
+                    integrations["event_link"] = calendar_result.get("event_link")
+                next_action = "calendar_event_created"
+                calendar_event_type = "calendar_event_created"
+            else:
+                integrations["calendar"] = "simulated"
+                integrations["suggested_slots"] = calendar_result.get("suggested_slots") or []
+                memory["suggested_slots"] = integrations["suggested_slots"]
+                next_action = "calendar_simulated_slots_suggested"
+                calendar_event_type = "calendar_simulated"
+            supabase_results.append(
+                save_log(
+                    {
+                        "session_id": request.session_id,
+                        "event_type": calendar_event_type,
+                        "details": calendar_result,
+                    }
+                )
+            )
 
     supabase_results.append(_save_lead_snapshot(request.session_id, memory, lead_score, recommended_service, intent))
 
@@ -448,7 +734,16 @@ def process_chat(request: ChatRequest) -> ChatResponse:
         discount_policy=discount_policy,
         meeting_slots=meeting_slots,
     )
-    response = generate_response(request.message, llm_context)
+    calendar_result = integrations.get("calendar_event")
+    if calendar_result:
+        response = _calendar_response(
+            calendar_result=calendar_result,
+            recommended_service=recommended_service,
+            need=memory.get("need"),
+            duration_minutes=settings.DEFAULT_MEETING_DURATION_MINUTES,
+        )
+    else:
+        response = generate_response(request.message, llm_context)
 
     return _final_response(
         response=response,
@@ -460,6 +755,9 @@ def process_chat(request: ChatRequest) -> ChatResponse:
         session_id=request.session_id,
         integrations=integrations,
         supabase_results=supabase_results,
+        wants_meeting=request.wants_meeting,
+        meeting_intent_detected=meeting_intent_detected,
+        selected_slot=selected_slot,
     )
 
 

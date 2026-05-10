@@ -7,6 +7,9 @@ const initialLead = {
   annual_revenue: "",
   role: "",
   need: "",
+  lead_email: "",
+  wants_meeting: false,
+  requested_meeting_datetime: "",
   implementation_timing_days: "",
   human_assumed: false,
 };
@@ -45,7 +48,11 @@ function formatIntegrations(integrations) {
   }
 
   return Object.entries(integrations)
-    .map(([key, value]) => `${key}: ${value}`)
+    .map(([key, value]) => {
+      const displayValue =
+        value && typeof value === "object" ? JSON.stringify(value, null, 2) : value;
+      return `${key}: ${displayValue}`;
+    })
     .join(" | ");
 }
 
@@ -60,7 +67,7 @@ function getLeadScoreClass(leadScore) {
 }
 
 function getBadgeClass(value) {
-  if (value === "lead_quente" || value === "saved" || value === "card_created") {
+  if (value === "lead_quente" || value === "saved" || value === "card_created" || value === "event_created") {
     return "success";
   }
   if (value === "baixa_prioridade" || value === "simulated") {
@@ -87,6 +94,24 @@ function Badge({ label, value }) {
   );
 }
 
+function getCalendarEventLink(integrations) {
+  return integrations?.event_link || integrations?.calendar_event?.event_link || null;
+}
+
+function getSuggestedSlots(integrations) {
+  return integrations?.suggested_slots || integrations?.calendar_event?.suggested_slots || [];
+}
+
+function formatSlotDisplay(slot) {
+  if (slot.label) {
+    return slot.label;
+  }
+  if (slot.weekday && slot.date && slot.time) {
+    return `${slot.weekday}, ${slot.date} ${slot.time}`;
+  }
+  return `${slot.date || ""} ${slot.time || ""}`.trim();
+}
+
 function getSessionId() {
   const stored = window.localStorage.getItem("lion-ai-session-id");
   if (stored) {
@@ -98,31 +123,108 @@ function getSessionId() {
   return created;
 }
 
-function parseBrazilianNumber(value) {
+function parseCurrencyToNumber(value) {
   if (!value) {
     return null;
   }
 
-  const normalized = String(value)
+  const cleaned = String(value)
+    .trim()
+    .replace(/[^\d,.-]/g, "")
     .replace(/\s/g, "")
-    .replace(/\./g, "")
-    .replace(",", ".");
-  const parsed = Number(normalized);
+    .replace(/(?!^)-/g, "");
 
+  if (!cleaned || cleaned === "-") {
+    return null;
+  }
+
+  let normalized = cleaned;
+  if (cleaned.includes(",")) {
+    const decimalIndex = cleaned.lastIndexOf(",");
+    const integerPart = cleaned.slice(0, decimalIndex).replace(/[.,]/g, "");
+    const decimalPart = cleaned.slice(decimalIndex + 1).replace(/[.,]/g, "");
+    normalized = decimalPart ? `${integerPart}.${decimalPart}` : integerPart;
+  } else if (cleaned.includes(".")) {
+    const groups = cleaned.split(".");
+    const looksLikeThousands =
+      groups.length > 1 &&
+      groups.slice(1).every((group) => group.length === 3);
+    normalized = looksLikeThousands ? groups.join("") : cleaned;
+  }
+
+  const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function formatBrazilianCurrencyInput(value) {
-  const digits = String(value).replace(/\D/g, "");
-  if (!digits) {
-    return "";
-  }
+function hasMeetingIntent(text) {
+  const normalized = String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  const meetingTerms = [
+    "agendar",
+    "quero agendar",
+    "gostaria de agendar",
+    "quero marcar",
+    "podemos marcar",
+    "vamos marcar",
+    "pode agendar",
+    "agendar reuniao",
+    "agendar reunião",
+    "agendar demonstracao",
+    "agendar demonstração",
+    "marcar reuniao",
+    "marcar reunião",
+    "marcar uma reuniao",
+    "marcar uma reunião",
+    "criar reuniao",
+    "criar reunião",
+    "confirmar reuniao",
+    "confirmar reunião",
+    "opcao 1",
+    "opção 1",
+    "opcao 2",
+    "opção 2",
+    "opcao 3",
+    "opção 3",
+    "prefiro a opcao",
+    "prefiro a opção",
+    "escolho a opcao",
+    "escolho a opção",
+    "pode ser a opcao",
+    "pode ser a opção",
+    "esse horario",
+    "esse horário",
+    "pode ser nesse horario",
+    "pode ser nesse horário",
+    "pode ser terca",
+    "pode ser terça",
+    "pode ser segunda",
+    "google calendar",
+    "calendario",
+    "calendário",
+    "demonstracao",
+    "demonstração",
+    "reuniao com a equipe",
+    "reunião com a equipe",
+    "reuniao para fecharmos",
+    "reunião para fecharmos",
+    "fechar negocio",
+    "fechar negócio",
+    "marcar call",
+    "marcar conversa",
+  ];
 
-  const cents = Number(digits) / 100;
-  return cents.toLocaleString("pt-BR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  return (
+    meetingTerms.some((term) =>
+      normalized.includes(
+        term
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+      )
+    ) || /\b(09:30|10:00|14:00)\b/.test(normalized)
+  );
 }
 
 export default function App() {
@@ -133,6 +235,8 @@ export default function App() {
   const [error, setError] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [sessionId, setSessionId] = useState(() => getSessionId());
+  const calendarEventLink = getCalendarEventLink(status.integrations);
+  const suggestedSlots = getSuggestedSlots(status.integrations);
 
   function updateLead(field, value) {
     setLead((current) => ({
@@ -142,14 +246,19 @@ export default function App() {
   }
 
   function buildPayload(text) {
+    const wantsMeeting = lead.wants_meeting || hasMeetingIntent(text);
+
     return {
       message: text,
       session_id: sessionId,
       lead_name: lead.lead_name || null,
       company_name: lead.company_name || null,
-      annual_revenue: parseBrazilianNumber(lead.annual_revenue),
+      annual_revenue: parseCurrencyToNumber(lead.annual_revenue),
       role: lead.role || null,
       need: lead.need || null,
+      lead_email: lead.lead_email || null,
+      wants_meeting: wantsMeeting,
+      requested_meeting_datetime: lead.requested_meeting_datetime || null,
       implementation_timing_days: lead.implementation_timing_days
         ? Number(lead.implementation_timing_days)
         : null,
@@ -259,12 +368,9 @@ export default function App() {
                   inputMode="decimal"
                   value={lead.annual_revenue}
                   onChange={(event) =>
-                    updateLead(
-                      "annual_revenue",
-                      formatBrazilianCurrencyInput(event.target.value)
-                    )
+                    updateLead("annual_revenue", event.target.value)
                   }
-                  placeholder="50.000,00"
+                  placeholder="500000 ou R$ 500.000,00"
                 />
               </Field>
 
@@ -273,6 +379,15 @@ export default function App() {
                   value={lead.role}
                   onChange={(event) => updateLead("role", event.target.value)}
                   placeholder="Diretor"
+                />
+              </Field>
+
+              <Field label="Email do lead">
+                <input
+                  type="email"
+                  value={lead.lead_email}
+                  onChange={(event) => updateLead("lead_email", event.target.value)}
+                  placeholder="ricardo@tecnovarejo.com"
                 />
               </Field>
 
@@ -296,7 +411,28 @@ export default function App() {
                   placeholder="60"
                 />
               </Field>
+
+              <Field label="Data/hora desejada">
+                <input
+                  type="datetime-local"
+                  value={lead.requested_meeting_datetime}
+                  onChange={(event) =>
+                    updateLead("requested_meeting_datetime", event.target.value)
+                  }
+                />
+              </Field>
             </div>
+
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={lead.wants_meeting}
+                onChange={(event) =>
+                  updateLead("wants_meeting", event.target.checked)
+                }
+              />
+              <span>Cliente quer reunião</span>
+            </label>
 
             <label className="checkbox-row">
               <input
@@ -348,6 +484,30 @@ export default function App() {
               value={status.recommended_service}
             />
             <StatusRow label="Próxima ação" value={status.next_action} />
+
+            {calendarEventLink && (
+              <div className="event-link-box">
+                <span>Evento Google Calendar</span>
+                <a
+                  href={calendarEventLink}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Abrir evento no Google Calendar
+                </a>
+              </div>
+            )}
+
+            {suggestedSlots.length > 0 && (
+              <div className="slots-box">
+                <span>Horarios sugeridos</span>
+                {suggestedSlots.map((slot) => (
+                  <strong key={`${slot.date}-${slot.time}`}>
+                    {formatSlotDisplay(slot)}
+                  </strong>
+                ))}
+              </div>
+            )}
 
             <div className="integrations-box">
               <span>Integrações</span>

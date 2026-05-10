@@ -1,47 +1,56 @@
 # Governanca
 
-O projeto implementa guardrails simples e objetivos para controlar a atuacao da Lion AI no contexto comercial da Lion Solutions.
+O projeto usa guardrails simples e rastreaveis para manter previsibilidade no atendimento comercial.
 
-## Guardrails Implementados
+## Regras Implementadas
 
-### Limite de Desconto
+### Escopo Comercial
 
-A Lion AI nao deve prometer descontos acima de 10%. Quando o lead solicita desconto maior que 10%, o orquestrador aciona fallback humano e direciona a decisao para aprovacao do Diretor Comercial.
+A IA responde apenas temas relacionados a solucoes da Lion, IA, automacao, atendimento, dados, agentes, CRM, ROI, proposta comercial, agendamento e proximos passos comerciais.
 
-### Escopo da Lion Solutions
+Mensagens de agendamento, confirmacao de horario e escolha de opcoes nao sao tratadas como fora de escopo.
 
-Perguntas fora do escopo de IA, automacao, dados, atendimento, agentes, APIs, CRM, ROI ou solucoes da Lion sao respondidas com educacao e limite claro de atuacao.
+### Desconto
 
-### Baixa Confianca ou Contexto Insuficiente
-
-Quando o RAG nao encontra contexto suficiente no playbook, a resposta e cautelosa e `human_fallback` e marcado como `true`.
+Pedidos de desconto acima de 10% acionam fallback humano. A IA nao deve prometer desconto acima desse limite automaticamente.
 
 ### Atendimento Humano Assumido
 
-Quando `human_assumed=true`, a IA pausa a conversa e responde apenas que o atendimento foi assumido por um especialista humano.
+Quando `human_assumed=true`, a Lion AI pausa a automacao e informa que um especialista humano assumiu.
 
-## Logs no Supabase
+### Baixa Confianca
 
-O orquestrador salva eventos na tabela `logs`, incluindo:
+Quando o RAG nao fornece contexto suficiente, o sistema pode acionar fallback humano, exceto nos fluxos controlados de agendamento de lead quente.
 
-- `intent`
-- `lead_score`
-- `recommended_service`
-- `human_fallback`
-- `next_action`
+## Google Calendar
 
-As mensagens sao salvas em `messages`, os dados comerciais em `leads` e os eventos de fallback em `fallback_events`.
+O Google Calendar real e usado somente quando:
 
-## Consideracoes para Producao
+- `lead_score=lead_quente`
+- ha intencao de reuniao ou confirmacao de horario
+- a integracao OAuth esta configurada
 
-Em producao, seriam adicionadas politicas mais robustas, como:
+Se a criacao do evento falhar, o sistema usa fallback simulado e retorna horarios disponiveis. Isso evita quebra do atendimento.
 
-- autenticacao e autorizacao de usuarios;
-- mascaramento de dados sensiveis;
-- auditoria detalhada por usuario;
-- politicas de retencao de dados;
-- controle de acesso por ambiente;
-- validacao mais forte de prompts e respostas;
-- monitoramento de custo e latencia;
-- protecao contra prompt injection;
-- trilhas de auditoria para decisoes comerciais.
+Credenciais OAuth e tokens devem ficar somente em `backend/credentials/`, pasta ignorada pelo Git. Nenhuma credencial real deve aparecer em codigo, documentacao, prints ou commits.
+
+## Logs
+
+O Supabase registra:
+
+- mensagens em `messages`
+- leads em `leads`
+- decisoes e integracoes em `logs`
+- fallback humano em `fallback_events`
+
+Eventos relevantes:
+
+- `decision`
+- `calendar_event_created`
+- `calendar_simulated`
+
+Os logs de decisao incluem `intent`, `lead_score`, `recommended_service`, `human_fallback`, `next_action`, `wants_meeting`, `meeting_intent_detected` e `selected_slot`.
+
+## Consideracoes de Producao
+
+Para producao, seriam recomendados autenticacao, controle de acesso, mascaramento de dados sensiveis, retencao de logs, auditoria por usuario, monitoramento e separacao de credenciais por ambiente.

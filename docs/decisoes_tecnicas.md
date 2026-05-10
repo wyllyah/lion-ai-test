@@ -2,36 +2,38 @@
 
 ## Python + FastAPI
 
-Python foi escolhido pela maturidade do ecossistema de IA, RAG, embeddings e integracoes. FastAPI foi usado por oferecer simplicidade, tipagem com Pydantic, documentacao automatica via `/docs` e boa ergonomia para APIs locais.
+Python foi escolhido pela maturidade do ecossistema de IA, RAG e integracoes. FastAPI oferece tipagem, documentacao automatica em `/docs` e boa ergonomia para APIs locais.
 
 ## Ollama Local
 
-Ollama permite executar modelos localmente, reduzindo dependencia de APIs externas para a geracao de respostas. Essa escolha reforca a proposta de IA proprietaria local e facilita demonstracoes em ambiente controlado.
+Ollama permite executar o modelo localmente, reduzindo dependencia de APIs externas para geracao de respostas e mantendo a proposta de IA proprietaria local.
 
 ## RAG com PDF Vetorizado
 
-O playbook comercial foi usado como fonte principal de conhecimento. O PDF e carregado, dividido em chunks, convertido em embeddings locais e salvo no ChromaDB. Isso permite que a Lion AI responda com base em conhecimento especifico da empresa.
-
-## ChromaDB e Sentence Transformers
-
-ChromaDB foi escolhido por ser simples para persistencia vetorial local. `sentence-transformers` foi usado para gerar embeddings locais, mantendo coerencia com a proposta de execucao local.
+O playbook comercial e usado como fonte de conhecimento. O PDF e processado em chunks, convertido em embeddings e salvo no ChromaDB para recuperacao de contexto.
 
 ## Supabase
 
-Supabase foi escolhido como camada de persistencia para leads, mensagens, logs e eventos de fallback. Ele permite demonstrar rastreabilidade operacional sem criar uma infraestrutura complexa.
+Supabase foi usado para persistir leads, mensagens, logs e eventos de fallback. Isso fornece rastreabilidade para a avaliacao tecnica.
 
-## Trello como CRM
+## Trello
 
-Trello foi usado como CRM visual e simples para o teste tecnico. A criacao automatica de cards em `Leads Quentes` e `Baixa Prioridade` demonstra como o orquestrador pode acionar ferramentas comerciais externas.
+Trello foi usado como CRM visual. Leads quentes e leads de baixa prioridade sao enviados para listas diferentes, demonstrando automacao comercial simples.
 
-## Calendario Simulado
+## Google Calendar
 
-O calendario foi mantido simulado para evitar complexidade de OAuth e integracao real com Google Calendar nesta etapa. A simulacao e suficiente para demonstrar a decisao de sugerir reuniao em leads quentes.
+Google Calendar foi integrado via OAuth local/desktop. Quando um lead qualificado solicita ou confirma reuniao, o backend cria um evento real.
+
+A simulacao foi mantida como fallback porque OAuth, credenciais, token ou API externa podem falhar. O endpoint `/chat` continua respondendo e retorna horarios sugeridos.
+
+## Memoria
+
+A memoria em dicionario por `session_id` guarda dados do lead, historico recente e slots sugeridos. Isso permite que uma resposta como "prefiro a opcao 3" seja convertida no horario correspondente.
+
+## Guardrails
+
+As regras de desconto, escopo, fallback humano e atendimento humano assumido foram implementadas no backend para manter controle sobre decisoes sensiveis.
 
 ## React + Vite
 
-React + Vite foi escolhido para criar rapidamente um frontend local, responsivo e facil de demonstrar. A interface simula um canal de atendimento comercial e exibe os metadados do orquestrador em tempo real.
-
-## Guardrails e Fallback Humano
-
-As regras de governanca foram implementadas em codigo para manter previsibilidade em decisoes sensiveis, como desconto acima de 10%, perguntas fora de escopo, baixa confianca do RAG e atendimento humano assumido.
+React + Vite foi escolhido para uma interface local simples, rapida e demonstravel. O frontend mostra metadados do orquestrador e status das integracoes.

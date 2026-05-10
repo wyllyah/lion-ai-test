@@ -1,8 +1,8 @@
 # Arquitetura
 
-O Lion AI Test foi estruturado como uma aplicacao local com backend em FastAPI, frontend em React + Vite e integracoes externas controladas por variaveis de ambiente.
+O Lion AI Test e uma aplicacao local com backend FastAPI, frontend React + Vite, IA local via Ollama, RAG com PDF vetorizado e integracoes reais com Supabase, Trello e Google Calendar.
 
-## Diagrama Geral
+## Visao Geral
 
 ```text
 Frontend React/Vite
@@ -15,42 +15,43 @@ Orquestrador
         |
         +--> Guardrails
         +--> Memoria por session_id
-        +--> RAG / ChromaDB / PDF Playbook
-        +--> Ollama / LLM local
+        +--> RAG / ChromaDB / PDF
+        +--> Ollama
         +--> Supabase
         +--> Trello
-        +--> Calendario simulado
+        +--> Google Calendar
+              +--> fallback simulado de horarios
 ```
 
-## Fluxo da Requisicao
+## Fluxo
 
 1. O usuario envia uma mensagem pelo frontend.
-2. O frontend chama `POST http://localhost:8000/chat`.
-3. O FastAPI valida o payload com Pydantic.
+2. O frontend monta o payload e detecta sinais de reuniao para enviar `wants_meeting=true` quando aplicavel.
+3. O FastAPI valida a entrada com Pydantic.
 4. O orquestrador atualiza a memoria da sessao.
 5. A mensagem e salva no Supabase quando configurado.
-6. O RAG busca trechos relevantes no playbook vetorizado.
-7. Os guardrails aplicam regras comerciais e de seguranca.
-8. O orquestrador classifica o lead, recomenda servico e define `next_action`.
-9. Quando necessario, cards sao criados no Trello.
-10. Para lead quente, o calendario simulado sugere horarios.
-11. O LLM local via Ollama gera a resposta usando o contexto.
-12. A resposta, logs e eventos sao persistidos no Supabase.
+6. O RAG busca contexto no playbook vetorizado.
+7. Os guardrails verificam escopo, desconto, fallback humano e atendimento humano assumido.
+8. O orquestrador classifica o lead e recomenda um servico.
+9. Leads quentes criam card no Trello e recebem sugestao de horarios.
+10. Se o lead quente solicita ou confirma reuniao, o Google Calendar cria um evento real.
+11. Se o Google Calendar falhar, o calendario simulado retorna horarios detalhados.
+12. A resposta e os logs sao persistidos no Supabase.
 
-## Modulos do Backend
+## Modulos
 
-- `main.py`: ponto de entrada FastAPI e rotas HTTP.
-- `schemas.py`: contratos de entrada e saida da API.
-- `config.py`: carregamento de variaveis de ambiente.
+- `main.py`: rotas FastAPI.
+- `schemas.py`: contratos `ChatRequest` e `ChatResponse`.
+- `config.py`: variaveis de ambiente.
 - `llm_service.py`: integracao com Ollama.
-- `rag_service.py`: leitura do PDF, chunking, embeddings e busca vetorial.
-- `orchestrator.py`: centro de decisao comercial.
-- `guardrails.py`: regras de seguranca, escopo e fallback.
-- `memory_service.py`: memoria simples em dicionario por `session_id`.
+- `rag_service.py`: busca no playbook vetorizado.
+- `orchestrator.py`: decisao comercial, integracoes e proximas acoes.
+- `guardrails.py`: escopo, desconto e fallback humano.
+- `memory_service.py`: memoria por sessao, incluindo slots sugeridos.
 - `supabase_service.py`: persistencia de leads, mensagens, logs e fallback.
-- `trello_service.py`: criacao de cards no Trello.
-- `calendar_service.py`: horarios simulados para reuniao.
+- `trello_service.py`: criacao de cards.
+- `calendar_service.py`: Google Calendar real com fallback simulado.
 
-## Frontend
+## Integracoes
 
-O frontend em React + Vite simula um canal de atendimento comercial. Ele permite preencher dados do lead, enviar mensagens, acompanhar respostas da Lion AI e visualizar o status do orquestrador.
+Supabase e Trello possuem fallback simulado quando nao configurados ou quando retornam erro. Google Calendar tambem possui fallback: caso OAuth, credenciais, token ou API falhem, o sistema sugere horarios simulados sem interromper o `/chat`.

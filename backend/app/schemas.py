@@ -15,6 +15,9 @@ class ChatRequest(BaseModel):
     role: str | None = None
     need: str | None = None
     implementation_timing_days: int | None = None
+    lead_email: str | None = None
+    requested_meeting_datetime: str | None = None
+    wants_meeting: bool = False
     human_assumed: bool = False
 
 

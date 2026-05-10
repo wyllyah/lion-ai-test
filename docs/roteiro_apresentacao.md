@@ -1,64 +1,83 @@
 # Roteiro de Apresentacao
 
-Roteiro sugerido para uma apresentacao de 5 a 8 minutos.
+Roteiro sugerido para uma apresentacao tecnica de 5 a 8 minutos.
 
-## 1. Contexto do Desafio
+## 1. Contexto
 
-Apresentar o objetivo: criar uma IA proprietaria local para atendimento comercial, qualificacao de leads e automacao de CRM baseada no playbook da Lion Solutions.
+Apresentar o objetivo: criar uma IA proprietaria local para atendimento comercial, qualificacao de leads e automacao de CRM usando o playbook da Lion.
 
-## 2. Arquitetura Criada
+## 2. Arquitetura
 
-Mostrar a divisao entre frontend, FastAPI, orquestrador, RAG, Ollama, Supabase, Trello, calendario simulado e guardrails.
+Mostrar a divisao entre:
 
-## 3. Demonstracao do Chat
+- frontend React + Vite
+- backend FastAPI
+- orquestrador
+- RAG com PDF vetorizado
+- Ollama local
+- Supabase
+- Trello
+- Google Calendar real com fallback simulado
+- guardrails e memoria
 
-Abrir `http://localhost:5173`, preencher dados do lead e enviar uma mensagem.
+## 3. Lead Quente
 
-## 4. Demonstracao do RAG
-
-Explicar que o PDF `playbook_lion.pdf` foi processado em chunks, vetorizado com embeddings locais e salvo no ChromaDB.
-
-## 5. Demonstracao de Lead Quente
-
-Enviar um lead com faturamento acima de R$ 100 mil e dor clara de atendimento. Mostrar:
+Enviar um lead com faturamento acima de R$ 100 mil e dor clara. Mostrar:
 
 - `lead_score=lead_quente`
-- servico recomendado
-- sugestao de reuniao
+- `recommended_service=Lion Agent`
 - card criado no Trello
-- registro salvo no Supabase
+- registro no Supabase
+- horarios sugeridos
 
-## 6. Demonstracao de Baixa Prioridade
+## 4. Agendamento com Google Calendar
 
-Enviar um lead com faturamento abaixo de R$ 100 mil. Mostrar:
+Enviar uma mensagem como:
+
+```text
+Gostaria de agendar uma reuniao para fecharmos negocio.
+```
+
+Mostrar:
+
+- deteccao automatica de intencao de reuniao
+- `next_action=calendar_event_created`
+- `integrations.calendar=event_created`
+- link do evento no frontend
+- evento criado no Google Calendar
+
+Se a integracao estiver desativada, mostrar o fallback com `calendar=simulated` e horarios sugeridos.
+
+## 5. Escolha de Horario
+
+Depois de sugerir horarios, enviar:
+
+```text
+Eu prefiro a opcao 3.
+```
+
+Mostrar que o sistema recupera o terceiro slot salvo na memoria e usa esse horario para criar o evento.
+
+## 6. Baixa Prioridade
+
+Enviar lead com faturamento abaixo de R$ 100 mil. Mostrar:
 
 - `lead_score=baixa_prioridade`
-- recomendacao cautelosa
-- card criado na lista de baixa prioridade
-- ausencia de insistencia em agendamento
+- card na lista de baixa prioridade
+- sem agendamento automatico
 
-## 7. Demonstracao de Desconto Acima de 10%
+## 7. Desconto Acima de 10%
 
-Enviar uma solicitacao de 20% de desconto. Mostrar:
+Enviar pedido de 20% de desconto. Mostrar:
 
 - guardrail de desconto
 - `human_fallback=true`
-- necessidade de aprovacao humana
+- `next_action=human_fallback_required`
 
-## 8. Demonstracao de Fallback Humano
+## 8. Humano Assumiu
 
-Marcar `Atendimento humano assumiu` no frontend e enviar mensagem. Mostrar que a Lion AI pausa a conversa.
+Marcar `Atendimento humano assumiu` e enviar mensagem. Mostrar que a IA pausa o atendimento.
 
-## 9. Supabase e Trello
+## 9. Fechamento
 
-Abrir Supabase e Trello para mostrar os registros reais:
-
-- leads;
-- messages;
-- logs;
-- fallback_events;
-- cards em Leads Quentes e Baixa Prioridade.
-
-## 10. Conclusao
-
-Reforcar que o projeto entrega uma base local e extensivel para IA comercial com governanca, RAG, CRM e persistencia.
+Reforcar que o projeto demonstra IA local com RAG, governanca, CRM, persistencia e agenda real, mantendo fallback para evitar quebra do fluxo.

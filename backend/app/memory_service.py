@@ -14,9 +14,11 @@ def _empty_session() -> dict:
         "annual_revenue": None,
         "role": None,
         "need": None,
+        "lead_email": None,
         "implementation_timing_days": None,
         "lead_score": None,
         "recommended_service": None,
+        "suggested_slots": [],
         "conversation_history": [],
     }
 

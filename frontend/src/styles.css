@@ -500,6 +500,52 @@ textarea:focus {
   margin-top: 16px;
 }
 
+.event-link-box {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 12px;
+  background: #ecfdf5;
+  border: 1px solid #bbf7d0;
+  border-radius: 14px;
+}
+
+.event-link-box span {
+  color: #047857;
+  font-size: 0.72rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.event-link-box a {
+  color: #065f46;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+
+.slots-box {
+  display: grid;
+  gap: 7px;
+  margin-top: 16px;
+  padding: 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 14px;
+}
+
+.slots-box span {
+  color: #1d4ed8;
+  font-size: 0.72rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.slots-box strong {
+  color: #1e3a8a;
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
 .integrations-box pre {
   margin: 0;
   padding: 12px;

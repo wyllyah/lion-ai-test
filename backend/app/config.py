@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     TRELLO_LIST_HOT_LEADS_ID: str | None = None
     TRELLO_LIST_LOW_PRIORITY_ID: str | None = None
 
+    GOOGLE_CALENDAR_ENABLED: bool = False
+    GOOGLE_CALENDAR_ID: str = "primary"
+    GOOGLE_CLIENT_SECRET_FILE: str = "credentials/google_calendar_credentials.json"
+    GOOGLE_TOKEN_FILE: str = "credentials/google_calendar_token.json"
+    DEFAULT_MEETING_DURATION_MINUTES: int = 30
+
     model_config = SettingsConfigDict(
         env_file=(".env", "data/.env"),
         env_file_encoding="utf-8",

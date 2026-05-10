@@ -1,6 +1,7 @@
 """Business guardrails for Lion AI."""
 
 import re
+import unicodedata
 
 
 DISCOUNT_LIMIT_PERCENT = 10
@@ -32,6 +33,27 @@ COMMERCIAL_SCOPE_KEYWORDS = {
     "desconto",
     "orcamento",
     "orçamento",
+    "agendar",
+    "reuniao",
+    "reunião",
+    "demonstracao",
+    "demonstração",
+    "agendamento",
+    "proposta",
+    "fechamento",
+    "negociacao",
+    "negociação",
+    "proximos passos",
+    "próximos passos",
+    "comerciais",
+    "confirmacao",
+    "confirmação",
+    "horario",
+    "horário",
+    "opcao",
+    "opção",
+    "call",
+    "conversa",
 }
 
 
@@ -49,7 +71,8 @@ OUT_OF_SCOPE_KEYWORDS = {
 
 
 def _normalize(text: str) -> str:
-    return text.lower().strip()
+    normalized = unicodedata.normalize("NFKD", text or "")
+    return "".join(char for char in normalized if not unicodedata.combining(char)).lower().strip()
 
 
 def check_discount_policy(message: str) -> dict:
@@ -94,9 +117,9 @@ def check_out_of_scope(message: str) -> bool:
     """Return True when the user asks for something outside Lion Solutions scope."""
 
     text = _normalize(message)
-    if any(keyword in text for keyword in OUT_OF_SCOPE_KEYWORDS):
+    if any(_normalize(keyword) in text for keyword in OUT_OF_SCOPE_KEYWORDS):
         return True
-    return not any(keyword in text for keyword in COMMERCIAL_SCOPE_KEYWORDS)
+    return not any(_normalize(keyword) in text for keyword in COMMERCIAL_SCOPE_KEYWORDS)
 
 
 def should_trigger_human_fallback(message: str, rag_context: str | None) -> bool:

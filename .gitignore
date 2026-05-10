@@ -6,6 +6,11 @@
 .env.production
 !.env.example
 !backend/.env.example
+backend/credentials/
+*.credentials.json
+*token*.json
+google_calendar_credentials.json
+google_calendar_token.json
 
 # Python virtual environments
 .venv/
